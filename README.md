@@ -74,6 +74,14 @@ Parts are roughly $10–15 per node.
 pio run -e node -t upload
 ```
 
+`env:cyd` builds the same node for an ESP32-2432S028 "Cheap Yellow Display"
+(the single-USB and dual-USB versions both work). It uses the board's built-in
+microSD slot, so there's nothing to wire. The screen and RGB LED are kept off.
+
+```
+pio run -e cyd -t upload
+```
+
 The node always logs to SD in the same CSV format. To feed the live map, copy
 `include/node_config.example.h` to `include/node_config.h` and fill in the
 WiFi network and node token. Once a minute the node pauses WiFi capture for a

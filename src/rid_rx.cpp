@@ -6,7 +6,11 @@
 #include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
+#if CONFIG_BT_NIMBLE_ENABLED
 #include <host/ble_gap.h>
+#else
+#include <esp_gap_ble_api.h>
+#endif
 #include <string.h>
 
 #include <atomic>
@@ -113,27 +117,31 @@ void onWifiPacket(void* buf, wifi_promiscuous_pkt_type_t type) {
   }
 }
 
-int onBleEvent(struct ble_gap_event* event, void*) {
-  if (event->type != BLE_GAP_EVENT_DISC) return 0;
-  const auto& d = event->disc;
-  const uint8_t* p = d.data;
-  const size_t len = d.length_data;
-  // NimBLE stores addresses little-endian; flip to display order.
-  uint8_t mac[6];
-  for (int i = 0; i < 6; i++) mac[i] = d.addr.val[5 - i];
-
+// Walk BLE advertising data looking for ASTM Remote ID service data:
+// UUID 0xFFFA, app code 0x0D, counter, then the message.
+void parseAdv(const uint8_t* p, size_t len, const uint8_t mac[6], int8_t rssi) {
   size_t off = 0;
   while (off + 1 < len) {
     const uint8_t ad_len = p[off];
     if (ad_len == 0 || off + 1 + ad_len > len) break;
     const uint8_t ad_type = p[off + 1];
     const uint8_t* ad = p + off + 2;
-    // Service data, UUID 0xFFFA (ASTM), app code 0x0D, counter, message.
     if (ad_type == 0x16 && ad_len >= 5 && ad[0] == 0xFA && ad[1] == 0xFF && ad[2] == 0x0D) {
-      pushMessages(ad + 4, ad_len - 5, mac, d.rssi, kBle, 0);
+      pushMessages(ad + 4, ad_len - 5, mac, rssi, kBle, 0);
     }
     off += 1 + ad_len;
   }
+}
+
+#if CONFIG_BT_NIMBLE_ENABLED
+// ESP32-S3 builds: NimBLE host.
+int onBleEvent(struct ble_gap_event* event, void*) {
+  if (event->type != BLE_GAP_EVENT_DISC) return 0;
+  const auto& d = event->disc;
+  // NimBLE stores addresses little-endian; flip to display order.
+  uint8_t mac[6];
+  for (int i = 0; i < 6; i++) mac[i] = d.addr.val[5 - i];
+  parseAdv(d.data, d.length_data, mac, d.rssi);
   return 0;
 }
 
@@ -149,6 +157,35 @@ bool startBle() {
   if (rc != 0) log_e("ble_gap_disc failed: %d", rc);
   return rc == 0;
 }
+#else
+// Classic ESP32 builds (e.g. the CYD): Bluedroid host.
+void onGapEvent(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t* param) {
+  if (event == ESP_GAP_BLE_SCAN_PARAM_SET_COMPLETE_EVT) {
+    esp_ble_gap_start_scanning(0);  // 0 = scan until stopped
+    return;
+  }
+  if (event != ESP_GAP_BLE_SCAN_RESULT_EVT) return;
+  const auto& r = param->scan_rst;
+  if (r.search_evt != ESP_GAP_SEARCH_INQ_RES_EVT) return;
+  // Bluedroid addresses are already in display order.
+  parseAdv(r.ble_adv, r.adv_data_len, r.bda, r.rssi);
+}
+
+bool startBle() {
+  BLEDevice::init("");  // host only; we never advertise or connect
+  BLEDevice::setCustomGapHandler(onGapEvent);
+  esp_ble_scan_params_t params = {};
+  params.scan_type = BLE_SCAN_TYPE_PASSIVE;  // no scan requests: receive only
+  params.own_addr_type = BLE_ADDR_TYPE_PUBLIC;
+  params.scan_filter_policy = BLE_SCAN_FILTER_ALLOW_ALL;
+  params.scan_interval = 0x60;  // 60 ms
+  params.scan_window = 0x60;    // 100% duty (shared with WiFi via coex)
+  params.scan_duplicate = BLE_SCAN_DUPLICATE_DISABLE;  // Remote ID repeats
+  esp_err_t rc = esp_ble_gap_set_scan_params(&params);
+  if (rc != ESP_OK) log_e("esp_ble_gap_set_scan_params failed: %d", rc);
+  return rc == ESP_OK;
+}
+#endif
 
 bool startWifi() {
   WiFi.persistent(false);

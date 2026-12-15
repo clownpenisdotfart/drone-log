@@ -49,6 +49,12 @@ void logDetections(uint32_t now) {
 }  // namespace
 
 void setup() {
+#ifdef NODE_BOARD_CYD
+  // CYD: keep the screen backlight and the active-low RGB LED off.
+  for (int pin : {21, 4, 16, 17}) pinMode(pin, OUTPUT);
+  digitalWrite(21, LOW);
+  for (int pin : {4, 16, 17}) digitalWrite(pin, HIGH);
+#endif
   Serial.begin(115200);
   delay(200);
   Serial.println("drone-log node: receive-only Remote ID logger");
