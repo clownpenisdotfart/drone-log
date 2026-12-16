@@ -262,9 +262,15 @@ void setup() {
   M5Cardputer.Display.setRotation(1);
   g_canvas.setColorDepth(16);
   g_canvas.createSprite(kW, kH);
+  M5Cardputer.Display.fillScreen(TFT_BLACK);
+  M5Cardputer.Display.setTextColor(TFT_ORANGE);
+  M5Cardputer.Display.drawString("drone-log: starting...", 8, 8);
+  Serial.println("drone-log: display ok, starting SD");
 
   sdlog::begin();
+  Serial.printf("drone-log: SD %s, starting radio\n", sdlog::ready() ? "ok" : "not found");
   g_radio_ok = rx::begin();
+  Serial.printf("drone-log: radio %s\n", g_radio_ok ? "ok" : "FAILED");
   redraw(millis());
 }
 

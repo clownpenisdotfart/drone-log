@@ -22,7 +22,13 @@ constexpr int kMiso = SD_MISO_PIN;
 constexpr int kMosi = SD_MOSI_PIN;
 constexpr int kCs = SD_CS_PIN;
 
-SPIClass g_spi(HSPI);
+// The Cardputer's screen owns SPI3 (HSPI on the S3), so the SD card gets the
+// other general-purpose bus. On the classic ESP32 (CYD) that is VSPI.
+#if CONFIG_IDF_TARGET_ESP32
+SPIClass g_spi(VSPI);
+#else
+SPIClass g_spi(FSPI);
+#endif
 File g_file;
 bool g_ready = false;
 bool g_spi_started = false;
