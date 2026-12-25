@@ -20,7 +20,12 @@ struct Frame {
   uint8_t msg[odid::kMsgSize];
 };
 
+// Starts WiFi capture and BLE scanning, retrying a few times. Returns false
+// if either half failed; the half that started keeps running.
 bool begin();
+
+// "WiFi", "Bluetooth", "WiFi + Bluetooth", or "" when both started.
+const char* failedPart();
 
 // Pops one received message. Non-blocking.
 bool receive(Frame& f);

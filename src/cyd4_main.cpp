@@ -251,7 +251,7 @@ void drawChrome() {
 }
 
 void bootScreen(ui::Step sd, ui::Step radio) {
-  ui::drawBoot(g_canvas, sd, radio);
+  ui::drawBoot(g_canvas, sd, radio, rx::failedPart());
   present();
 }
 
@@ -403,8 +403,9 @@ void setup() {
   Serial.printf("drone-log cyd4: SD %s, starting radio\n", sd == ui::Step::kOk ? "ok" : "not found");
   bootScreen(sd, ui::Step::kRunning);
   g_radio_ok = rx::begin();
-  Serial.printf("drone-log cyd4: radio %s\n", g_radio_ok ? "ok" : "FAILED");
+  Serial.printf("drone-log cyd4: radio %s %s\n", g_radio_ok ? "ok" : "FAILED:", rx::failedPart());
   bootScreen(sd, g_radio_ok ? ui::Step::kOk : ui::Step::kFailed);
+  if (!g_radio_ok) delay(3000);  // leave time to read what failed
   daily::begin();
   delay(900);
   g_last_sd_try = millis();

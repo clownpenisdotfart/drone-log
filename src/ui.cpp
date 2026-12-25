@@ -360,7 +360,9 @@ void detailInfo(Canvas& c, const Drone& d, uint32_t now) {
 
 }  // namespace
 
-void drawBoot(Canvas& c, Step sd, Step radio) {
+void drawBoot(Canvas& c, Step sd, Step radio, const char* radio_fail) {
+  char radio_note[40];
+  snprintf(radio_note, sizeof(radio_note), "%s failed", radio_fail && radio_fail[0] ? radio_fail : "radio");
   c.fillScreen(kBg);
   c.setFont(&fonts::FreeSansBold12pt7b);
   c.setTextColor(kOrange);
@@ -378,7 +380,7 @@ void drawBoot(Canvas& c, Step sd, Step radio) {
   const Row rows[] = {
       {"Screen", Step::kOk, "ready", ""},
       {"SD card", sd, "ready", "none - not logging"},
-      {"Radio", radio, "listening", "failed"},
+      {"Radio", radio, "listening", radio_note},
   };
   int y = 62;
   for (const Row& r : rows) {

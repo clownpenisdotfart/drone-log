@@ -201,12 +201,38 @@ bool startWifi() {
 
 }  // namespace
 
+static bool g_wifi_ok = false;
+static bool g_ble_ok = false;
+
+// Starting the radios draws a burst of current. On a weak supply (some phone
+// chargers, power banks, long cables) the first try can fail, so each half
+// gets a few tries, and whichever half started keeps running.
 bool begin() {
-  g_queue = xQueueCreate(128, sizeof(Frame));
-  bool wifi_ok = startWifi();
-  bool ble_ok = startBle();
-  return wifi_ok && ble_ok;
+  if (!g_queue) g_queue = xQueueCreate(128, sizeof(Frame));
+  for (int attempt = 0; attempt < 4 && !(g_wifi_ok && g_ble_ok); attempt++) {
+    if (attempt) delay(400 * attempt);
+    if (!g_wifi_ok) {
+      g_wifi_ok = startWifi();
+      if (!g_wifi_ok) {
+        log_w("WiFi capture start failed (try %d)", attempt + 1);
+        WiFi.mode(WIFI_OFF);
+      }
+    }
+    if (!g_ble_ok) {
+      g_ble_ok = startBle();
+      if (!g_ble_ok) log_w("Bluetooth scan start failed (try %d)", attempt + 1);
+    }
+  }
+  return g_wifi_ok && g_ble_ok;
 }
+
+const char* failedPart() {
+  if (!g_wifi_ok && !g_ble_ok) return "WiFi + Bluetooth";
+  if (!g_wifi_ok) return "WiFi";
+  if (!g_ble_ok) return "Bluetooth";
+  return "";
+}
+
 
 bool receive(Frame& f) { return g_queue && xQueueReceive(g_queue, &f, 0) == pdTRUE; }
 
