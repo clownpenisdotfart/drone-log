@@ -1,0 +1,77 @@
+# Once a day: copy the full Bend Police drone flight dataset (the layer behind
+# policedata.bendoregon.gov/pages/drone-flights), keep every copy, and list
+# what was added, changed or removed since the day before, plus the places
+# with more than one mission.
+#
+# Results go to the `snapshots` branch (created on the first run), so main
+# stays code only:
+#   snapshots/YYYY-MM-DD.json   each day's full copy, never overwritten
+#   diffs/YYYY-MM-DD.md|.json   added / changed / removed flights
+#   CHANGELOG.md                one line per day
+#   latest.json                 short summary the 4" CYD downloads
+#
+# Optional repository variables (Settings > Secrets and variables > Actions >
+# Variables) to point it at another source:
+#   DATASET_URL           default: the Bend Drone_Flights ArcGIS layer below
+#   DATASET_RECORDS_PATH  dotted path to the list in the JSON (auto if empty)
+#   DATASET_ID_FIELD      field that identifies a flight (default GlobalID)
+#   DATASET_FALLBACK_KEY  fields to match by if the ids all change at once
+#   DATASET_IGNORE_FIELDS comma-separated fields that don't count as changes
+
+name: Daily dataset snapshot
+
+on:
+  schedule:
+    - cron: "23 14 * * *"  # 14:23 UTC = 6:23 / 7:23 AM in Bend, daily
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Open the snapshots branch
+        run: |
+          if git ls-remote --exit-code --heads origin snapshots >/dev/null; then
+            git fetch --depth=1 origin snapshots
+            git worktree add -B snapshots snap FETCH_HEAD
+          else
+            git worktree add --detach snap
+            cd snap
+            git checkout --orphan snapshots
+            git rm -rfq .
+          fi
+
+      - name: Pull and compare
+        env:
+          DATASET_URL: ${{ vars.DATASET_URL || 'https://services5.arcgis.com/JisFYcK2mIVg9ueP/arcgis/rest/services/Drone_Flights/FeatureServer/0' }}
+          DATASET_RECORDS_PATH: ${{ vars.DATASET_RECORDS_PATH }}
+          DATASET_ID_FIELD: ${{ vars.DATASET_ID_FIELD || 'GlobalID' }}
+          DATASET_FALLBACK_KEY: ${{ vars.DATASET_FALLBACK_KEY || 'Name,startDate,StartTime' }}
+          DATASET_IGNORE_FIELDS: ${{ vars.DATASET_IGNORE_FIELDS }}
+        run: |
+          python3 -I tools/snapshot/daily_snapshot.py \
+            --url "$DATASET_URL" --out snap \
+            --records-path "$DATASET_RECORDS_PATH" \
+            --id-field "$DATASET_ID_FIELD" \
+            --fallback-key "$DATASET_FALLBACK_KEY" \
+            --ignore-fields "$DATASET_IGNORE_FIELDS" | tee summary.json
+          day=$(python3 -I -c 'import json; print(json.load(open("summary.json"))["date"])')
+          head -c 900000 "snap/diffs/$day.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save to the snapshots branch
+        run: |
+          cd snap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Snapshot $(date -u +%F)"
+          git push origin snapshots
