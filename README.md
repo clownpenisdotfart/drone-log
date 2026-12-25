@@ -82,6 +82,21 @@ microSD slot, so there's nothing to wire. The screen and RGB LED are kept off.
 pio run -e cyd -t upload
 ```
 
+## 4" CYD handheld
+
+`env:cyd4` turns a 4" Cheap Yellow Display (ESP32-3248S040C, capacitive touch)
+into a handheld like the Cardputer: the same screens drawn at 2x, with touch
+buttons along the bottom and the board's SD slot for the CSV log. Use
+`env:cyd4r` for the resistive-touch board (ESP32-3248S040R). The BOOT button
+also works: short press for the next drone, long press for details and back.
+
+```
+pio run -e cyd4 -t upload
+```
+
+`tools/ui_preview/build.sh` renders the screens on a desktop with the real
+M5GFX drawing code, so you can check a layout change without hardware.
+
 The node always logs to SD in the same CSV format. To feed the live map, copy
 `include/node_config.example.h` to `include/node_config.h` and fill in the
 WiFi network and node token. Once a minute the node pauses WiFi capture for a

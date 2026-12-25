@@ -422,7 +422,7 @@ void drawList(Canvas& c, const Status& st, Drone* const* list, int n, int select
   if (n == 0) {
     emptyState(c, st, now);
     const Key keys[] = {{"H", "scan/lock channel"}};
-    footer(c, keys, 1, right);
+    footer(c, keys, st.keys ? 1 : 0, right);
     return;
   }
 
@@ -437,7 +437,14 @@ void drawList(Canvas& c, const Status& st, Drone* const* list, int n, int select
     c.fillRect(kW - 2, ty, 2, th, kDim);
   }
   const Key keys[] = {{";.", "pick"}, {"OK", "details"}, {"C", "clear"}};
-  footer(c, keys, 3, right);
+  footer(c, keys, st.keys ? 3 : 0, right);
+}
+
+int listIndexAt(int y, int selected, int n) {
+  if (y < kBodyY || y >= kBodyY + kListRows * kRowH) return -1;
+  const int first = selected >= kListRows ? selected - kListRows + 1 : 0;
+  const int i = first + (y - kBodyY) / kRowH;
+  return i < n ? i : -1;
 }
 
 void drawDetail(Canvas& c, const Status& st, const Drone& d, int index, int n, int page,
@@ -461,12 +468,10 @@ void drawDetail(Canvas& c, const Status& st, const Drone& d, int index, int n, i
     detailFlight(c, d, now);
   } else {
     detailInfo(c, d, now);
-    pageDots(c, page);
   }
-  if (page == 0) pageDots(c, page);
-  (void)st;
+  pageDots(c, page);
   const Key keys[] = {{",/", "page"}, {";.", "drone"}, {"ESC", "back"}};
-  footer(c, keys, 3, nullptr);
+  footer(c, keys, st.keys ? 3 : 0, nullptr);
 }
 
 void drawToast(Canvas& c, const char* text) {

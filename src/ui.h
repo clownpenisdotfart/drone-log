@@ -10,6 +10,9 @@
 #define LGFX_USE_V1
 #include <lgfx/v1/LGFXBase.hpp>
 #include <lgfx/v1/LGFX_Sprite.hpp>
+#elif defined(UI_LOVYANGFX)
+#define LGFX_USE_V1
+#include <LovyanGFX.hpp>
 #else
 #include <M5GFX.h>
 #endif
@@ -33,6 +36,7 @@ struct Status {
   uint8_t channel = 6;
   bool hopping = true;
   int count = 0;
+  bool keys = true;  // show Cardputer key hints in the footer
 };
 
 enum class Step : uint8_t { kWaiting, kRunning, kOk, kFailed };
@@ -42,6 +46,9 @@ void drawBoot(Canvas& c, Step sd, Step radio);
 
 // Main screen: drones heard, most recent first, `selected` highlighted.
 void drawList(Canvas& c, const Status& st, Drone* const* list, int n, int selected, uint32_t now);
+
+// Which list entry is drawn at canvas row `y` (for touch), or -1.
+int listIndexAt(int y, int selected, int n);
 
 // One drone, `page` 0 (flight) or 1 (location and IDs).
 void drawDetail(Canvas& c, const Status& st, const Drone& d, int index, int n, int page,

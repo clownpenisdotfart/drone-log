@@ -100,5 +100,13 @@ int main() {
   st.sd_ok = false;
   ui::drawList(c, st, list, 4, 3, now);
   save(c, "7-no-sd-stale");
+
+  // 4" CYD: same screens without the Cardputer key hints.
+  st.sd_ok = true;
+  st.keys = false;
+  ui::drawList(c, st, list, 4, 0, now);
+  save(c, "8-cyd4-list");
+  ui::drawDetail(c, st, a, 0, 4, 0, now);
+  save(c, "9-cyd4-detail");
   return 0;
 }
