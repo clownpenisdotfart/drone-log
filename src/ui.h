@@ -43,7 +43,8 @@ enum class Step : uint8_t { kWaiting, kRunning, kOk, kFailed };
 
 // Startup checklist, redrawn as each step finishes so a hang shows where.
 // `radio_fail` names what failed, e.g. "Bluetooth".
-void drawBoot(Canvas& c, Step sd, Step radio, const char* radio_fail = nullptr);
+void drawBoot(Canvas& c, Step sd, Step radio, const char* radio_fail = nullptr,
+              const char* radio_detail = nullptr);
 
 // Main screen: drones heard, most recent first, `selected` highlighted.
 void drawList(Canvas& c, const Status& st, Drone* const* list, int n, int selected, uint32_t now);

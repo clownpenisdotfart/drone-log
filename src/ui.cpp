@@ -360,7 +360,7 @@ void detailInfo(Canvas& c, const Drone& d, uint32_t now) {
 
 }  // namespace
 
-void drawBoot(Canvas& c, Step sd, Step radio, const char* radio_fail) {
+void drawBoot(Canvas& c, Step sd, Step radio, const char* radio_fail, const char* radio_detail) {
   char radio_note[40];
   snprintf(radio_note, sizeof(radio_note), "%s failed", radio_fail && radio_fail[0] ? radio_fail : "radio");
   c.fillScreen(kBg);
@@ -405,6 +405,10 @@ void drawBoot(Canvas& c, Step sd, Step radio, const char* radio_fail) {
     c.setTextColor(col);
     c.drawString(note, 110, y + 4);
     y += 21;
+  }
+  if (radio == Step::kFailed && radio_detail && radio_detail[0]) {
+    c.setTextColor(kDim);
+    c.drawString(radio_detail, 34, y - 6);
   }
 }
 

@@ -27,6 +27,10 @@ bool begin();
 // "WiFi", "Bluetooth", "WiFi + Bluetooth", or "" when both started.
 const char* failedPart();
 
+// Why it failed plus free memory, e.g. "init, free 41k, block 30k", for the
+// boot screen when something failed; "" otherwise.
+const char* failDetail();
+
 // Pops one received message. Non-blocking.
 bool receive(Frame& f);
 

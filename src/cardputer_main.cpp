@@ -46,7 +46,7 @@ void toast(const char* text, uint32_t now) {
 }
 
 void bootScreen(ui::Step sd, ui::Step radio) {
-  ui::drawBoot(g_canvas, sd, radio, rx::failedPart());
+  ui::drawBoot(g_canvas, sd, radio, rx::failedPart(), rx::failDetail());
   g_canvas.pushSprite(0, 0);
 }
 

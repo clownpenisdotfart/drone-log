@@ -251,7 +251,7 @@ void drawChrome() {
 }
 
 void bootScreen(ui::Step sd, ui::Step radio) {
-  ui::drawBoot(g_canvas, sd, radio, rx::failedPart());
+  ui::drawBoot(g_canvas, sd, radio, rx::failedPart(), rx::failDetail());
   present();
 }
 
@@ -394,18 +394,21 @@ void setup() {
   g_lcd.setRotation(1);
   g_lcd.setBrightness(200);
   g_lcd.fillScreen(0x0B0F14u);
-  g_canvas.setColorDepth(16);
-  g_canvas.createSprite(ui::kW, ui::kH);
+  g_lcd.setFont(&fonts::Font2);
+  g_lcd.setTextColor(0x7D8A99u);
+  g_lcd.drawString("drone log: starting SD card and radio...", 16, 150);
   Serial.println("drone-log cyd4: display ok, starting SD");
 
-  bootScreen(ui::Step::kRunning, ui::Step::kWaiting);
   const ui::Step sd = sdlog::begin() ? ui::Step::kOk : ui::Step::kFailed;
   Serial.printf("drone-log cyd4: SD %s, starting radio\n", sd == ui::Step::kOk ? "ok" : "not found");
-  bootScreen(sd, ui::Step::kRunning);
+  // The radio stacks start before the 65 KB screen buffer is allocated, so
+  // they get first pick of the ESP32's memory.
   g_radio_ok = rx::begin();
-  Serial.printf("drone-log cyd4: radio %s %s\n", g_radio_ok ? "ok" : "FAILED:", rx::failedPart());
+  g_canvas.setColorDepth(16);
+  g_canvas.createSprite(ui::kW, ui::kH);
+  Serial.printf("drone-log cyd4: radio %s %s %s\n", g_radio_ok ? "ok" : "FAILED:", rx::failedPart(), rx::failDetail());
   bootScreen(sd, g_radio_ok ? ui::Step::kOk : ui::Step::kFailed);
-  if (!g_radio_ok) delay(3000);  // leave time to read what failed
+  if (!g_radio_ok) delay(6000);  // leave time to read what failed
   daily::begin();
   delay(900);
   g_last_sd_try = millis();
