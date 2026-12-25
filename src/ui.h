@@ -1,0 +1,53 @@
+// Screen drawing for the Cardputer build: boot checklist, drone list, detail
+// pages and toasts on a 240x135 canvas. Kept free of Arduino and radio code so
+// tools/ui_preview can render the same screens on a desktop.
+
+#pragma once
+
+#include <stdint.h>
+
+#ifdef UI_HOST_PREVIEW
+#define LGFX_USE_V1
+#include <lgfx/v1/LGFXBase.hpp>
+#include <lgfx/v1/LGFX_Sprite.hpp>
+#else
+#include <M5GFX.h>
+#endif
+
+#include "drones.h"
+
+namespace ui {
+
+using Canvas = lgfx::LGFX_Sprite;
+
+constexpr int kW = 240;
+constexpr int kH = 135;
+constexpr int kListRows = 3;
+constexpr int kDetailPages = 2;
+constexpr uint32_t kStaleMs = 30 * 1000;  // dim a drone not heard for this long
+
+struct Status {
+  bool radio_ok = false;
+  bool sd_ok = false;
+  uint32_t sd_rows = 0;
+  uint8_t channel = 6;
+  bool hopping = true;
+  int count = 0;
+};
+
+enum class Step : uint8_t { kWaiting, kRunning, kOk, kFailed };
+
+// Startup checklist, redrawn as each step finishes so a hang shows where.
+void drawBoot(Canvas& c, Step sd, Step radio);
+
+// Main screen: drones heard, most recent first, `selected` highlighted.
+void drawList(Canvas& c, const Status& st, Drone* const* list, int n, int selected, uint32_t now);
+
+// One drone, `page` 0 (flight) or 1 (location and IDs).
+void drawDetail(Canvas& c, const Status& st, const Drone& d, int index, int n, int page,
+                uint32_t now);
+
+// Short message over the bottom of the current screen.
+void drawToast(Canvas& c, const char* text);
+
+}  // namespace ui
