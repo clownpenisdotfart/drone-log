@@ -57,4 +57,36 @@ void drawDetail(Canvas& c, const Status& st, const Drone& d, int index, int n, i
 // Short message over the bottom of the current screen.
 void drawToast(Canvas& c, const char* text);
 
+// Daily summary of the Bend Police drone flight dataset (4" CYD): what changed
+// since the previous day's copy, and the places with more than one mission.
+struct DailyItem {
+  char kind;     // '+' added, '~' changed, '-' removed
+  char what[61];  // "26-09-16 17:27    2026-00051529" (date, start, x flights, case)
+  char fields[41];  // changed fields, for '~'
+};
+struct DailySpot {
+  uint16_t missions;
+  uint16_t days;
+  char at[24];    // "44.061,-121.311"
+  char last[11];  // newest date there, "26-12-15"
+};
+struct Daily {
+  bool valid = false;
+  char date[16] = "";
+  char previous[16] = "";
+  uint32_t total = 0, added = 0, changed = 0, removed = 0, more = 0;
+  static constexpr int kMaxItems = 40;
+  static constexpr int kMaxSpots = 10;
+  DailyItem items[kMaxItems];
+  int n_items = 0;
+  DailySpot spots[kMaxSpots];
+  int n_spots = 0;
+};
+constexpr int kDailyPages = 2;
+constexpr int kDailyRows = 6;
+
+// `page` 0 lists the changes, 1 the busiest spots; `scroll` is the first row.
+// `note` is the sync status shown in the footer.
+void drawDaily(Canvas& c, const Status& st, const Daily& d, int page, int scroll, const char* note);
+
 }  // namespace ui

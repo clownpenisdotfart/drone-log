@@ -1,8 +1,10 @@
 .pio/
 .vscode/
 include/node_config.h
+include/cyd4_config.h
 
 # Local Cloudflare dev state
 server/.wrangler/
 server/.dev.vars
 server/node_modules/
+__pycache__/

@@ -97,6 +97,42 @@ pio run -e cyd4 -t upload
 `tools/ui_preview/build.sh` renders the screens on a desktop with the real
 M5GFX drawing code, so you can check a layout change without hardware.
 
+### Daily Bend Police drone flight changes
+
+The CYD's DAILY button shows what changed in the Bend Police Data Hub's drone
+flight dataset (policedata.bendoregon.gov, Drone Flights) since the day
+before: missions added, changed (with the fields that changed) and removed.
+PAGE switches to SAME SPOT, the places with more than one mission, how many
+days those missions were spread over, and the newest one. SYNC downloads now;
+otherwise it checks every 6 hours. Each day's summary is kept on SD as
+`/daily/YYYY-MM-DD.json` and never overwritten, and the newest one is shown
+after a restart even without WiFi.
+
+To let it download, put a file named `wifi.txt` in the SD card's top folder
+with the WiFi network name on the first line and the password on the second.
+(If you build the firmware yourself you can use `include/cyd4_config.h`
+instead.) It only downloads the summary; nothing is uploaded. While it
+downloads (a few seconds), Remote ID WiFi capture pauses; Bluetooth keeps
+listening.
+
+The daily copy itself is made by `.github/workflows/daily-snapshot.yml`,
+which runs `tools/snapshot/daily_snapshot.py` on GitHub once a day (14:23 UTC,
+early morning in Bend) and also from the Actions tab with "Run workflow". It:
+
+- pulls every mission from the hub's ArcGIS layer
+  (`services5.arcgis.com/.../Drone_Flights/FeatureServer/0`),
+- saves it as `snapshots/YYYY-MM-DD.json` on the `snapshots` branch, never
+  overwriting a file (a second pull the same day becomes `YYYY-MM-DD-2.json`),
+- compares it with the previous copy by GlobalID and writes the added,
+  changed and removed missions to `diffs/YYYY-MM-DD.md` and `.json`, with a
+  "Same spot" table of every place with two or more missions,
+- adds a line to `CHANGELOG.md` and refreshes `latest.json` for the CYD.
+
+If the hub ever reissues every GlobalID at once, missions are matched by
+case number, date and start time instead, so a reload doesn't show up as
+thousands of removals. Scheduled workflows only run from the default branch,
+so this starts once it is merged into `main`.
+
 The node always logs to SD in the same CSV format. To feed the live map, copy
 `include/node_config.example.h` to `include/node_config.h` and fill in the
 WiFi network and node token. Once a minute the node pauses WiFi capture for a

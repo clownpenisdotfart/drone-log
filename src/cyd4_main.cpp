@@ -5,9 +5,14 @@
 // Build with -DCYD4_RESISTIVE for the resistive-touch (R) board; the default
 // is the capacitive (C) board with a GT911 controller. The BOOT button also
 // works: short press = next drone, long press = details / back.
+//
+// The DAILY button shows what changed in the Bend Police drone flight dataset
+// since the day before (see src/daily.h); it needs WiFi set in
+// include/cyd4_config.h to download, and keeps each day's copy on SD.
 
 #include <Arduino.h>
 
+#include "daily.h"
 #include "drones.h"
 #include "odid.h"
 #include "rid_rx.h"
@@ -115,7 +120,9 @@ int64_t g_utc_base_s = 0;
 uint8_t g_selected_mac[6] = {0};
 int g_selected = 0;
 bool g_detail = false;
+bool g_daily = false;
 int g_page = 0;
+int g_scroll = 0;
 char g_toast[40] = "";
 uint32_t g_toast_until = 0;
 bool g_buttons_dirty = true;
@@ -156,6 +163,19 @@ void setDetail(bool on) {
   g_page = 0;
 }
 
+void setDaily(bool on) {
+  if (on != g_daily) g_buttons_dirty = true;
+  g_daily = on;
+  g_detail = false;
+  g_page = 0;
+  g_scroll = 0;
+}
+
+int dailyRows() {
+  const ui::Daily& d = daily::get();
+  return g_page == 0 ? d.n_items : d.n_spots;
+}
+
 void actUp(uint32_t) { moveSelection(-1); }
 void actDown(uint32_t) { moveSelection(1); }
 void actOpen(uint32_t) { setDetail(true); }
@@ -165,6 +185,25 @@ void actHop(uint32_t now) {
   rx::setHopping(!rx::hopping());
   toast(rx::hopping() ? "Scanning all channels" : "Locked to channel 6", now);
 }
+void actDaily(uint32_t) { setDaily(true); }
+void actDailyBack(uint32_t) { setDaily(false); }
+void actDailyUp(uint32_t) {
+  if (g_scroll > 0) g_scroll--;
+}
+void actDailyDown(uint32_t) {
+  if (g_scroll + ui::kDailyRows < dailyRows()) g_scroll++;
+}
+void actDailyPage(uint32_t) {
+  g_page = (g_page + 1) % ui::kDailyPages;
+  g_scroll = 0;
+}
+void redraw(uint32_t now);
+void actDailySync(uint32_t now) {
+  toast("Syncing...", now);
+  redraw(now);
+  toast(daily::syncNow(now) ? "Daily copy updated" : daily::status(), millis());
+  g_scroll = 0;
+}
 void actClear(uint32_t now) {
   g_table.clear();
   g_selected = 0;
@@ -172,12 +211,18 @@ void actClear(uint32_t now) {
   toast("List cleared", now);
 }
 
-const Button kListButtons[] = {{"UP", actUp},   {"DOWN", actDown}, {"DETAILS", actOpen},
-                               {"SCAN", actHop}, {"CLEAR", actClear}};
+const Button kListButtons[] = {{"UP", actUp},     {"DOWN", actDown},   {"DETAILS", actOpen},
+                               {"SCAN", actHop}, {"CLEAR", actClear}, {"DAILY", actDaily}};
+const Button kDailyButtons[] = {{"UP", actDailyUp},     {"DOWN", actDailyDown}, {"PAGE", actDailyPage},
+                                {"SYNC", actDailySync}, {"BACK", actDailyBack}};
 const Button kDetailButtons[] = {{"PREV", actUp}, {"NEXT", actDown}, {"PAGE", actPage},
                                  {"BACK", actBack}};
 
 const Button* buttons(int* n) {
+  if (g_daily) {
+    *n = sizeof(kDailyButtons) / sizeof(kDailyButtons[0]);
+    return kDailyButtons;
+  }
   if (g_detail) {
     *n = sizeof(kDetailButtons) / sizeof(kDetailButtons[0]);
     return kDetailButtons;
@@ -232,7 +277,9 @@ void redraw(uint32_t now) {
   st.count = n;
   st.keys = false;
 
-  if (g_detail) {
+  if (g_daily) {
+    ui::drawDaily(g_canvas, st, daily::get(), g_page, g_scroll, daily::status());
+  } else if (g_detail) {
     ui::drawDetail(g_canvas, st, *list[g_selected], g_selected, n, g_page, now);
   } else {
     ui::drawList(g_canvas, st, list, n, g_selected, now);
@@ -253,6 +300,14 @@ void onTap(int x, int y, uint32_t now) {
   // Inside the 2x screen: tap a drone to select it, tap again for details.
   const int cy = (y - kTopH) / kScale;
   if (cy < 0 || cy >= ui::kH) return;
+  if (g_daily) {  // top half scrolls up, bottom half down
+    if (cy < ui::kH / 2) {
+      actDailyUp(now);
+    } else {
+      actDailyDown(now);
+    }
+    return;
+  }
   if (g_detail) {
     actPage(now);
     return;
@@ -284,10 +339,20 @@ void handleInput(uint32_t now) {
     g_boot_long = false;
   } else if (boot && !g_boot_long && now - g_boot_down_ms >= kLongPressMs) {
     g_boot_long = true;
-    setDetail(!g_detail);
+    if (g_daily) {
+      setDaily(false);
+    } else {
+      setDetail(!g_detail);
+    }
     g_last_redraw = 0;
   } else if (!boot && g_boot_down_ms != 0) {
-    if (!g_boot_long) moveSelection(1);
+    if (!g_boot_long) {
+      if (g_daily) {
+        actDailyDown(now);
+      } else {
+        moveSelection(1);
+      }
+    }
     g_boot_down_ms = 0;
     g_last_redraw = 0;
   }
@@ -340,6 +405,7 @@ void setup() {
   g_radio_ok = rx::begin();
   Serial.printf("drone-log cyd4: radio %s\n", g_radio_ok ? "ok" : "FAILED");
   bootScreen(sd, g_radio_ok ? ui::Step::kOk : ui::Step::kFailed);
+  daily::begin();
   delay(900);
   g_last_sd_try = millis();
   redraw(millis());
@@ -357,6 +423,7 @@ void loop() {
     sdlog::flush();
     g_last_flush = now;
   }
+  if (daily::configured() && daily::tick(now)) g_last_redraw = 0;
   if (!sdlog::ready() && now - g_last_sd_try >= kSdRetryMs) {
     sdlog::begin();
     g_last_sd_try = now;

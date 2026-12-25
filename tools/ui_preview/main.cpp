@@ -108,5 +108,37 @@ int main() {
   save(c, "8-cyd4-list");
   ui::drawDetail(c, st, a, 0, 4, 0, now);
   save(c, "9-cyd4-detail");
+
+  // 4" CYD DAILY screen, with the real spots and sample changes.
+  ui::Daily dl;
+  ui::drawDaily(c, st, dl, 0, 0, "WiFi not set");
+  save(c, "10-cyd4-daily-empty");
+  dl.valid = true;
+  strcpy(dl.date, "2026-12-26");
+  strcpy(dl.previous, "2026-12-25");
+  dl.total = 3271;
+  dl.added = 4;
+  dl.changed = 1;
+  dl.removed = 1;
+  const ui::DailyItem items[] = {
+      {'+', "26-12-22 21:14 x2 2026-00071233", ""},
+      {'+', "26-12-22 23:02    F7QX2", ""},
+      {'+', "26-12-23  1:47    2026-00071301", ""},
+      {'+', "26-12-23  9:43    2026-00071388", ""},
+      {'~', "22-08-10 17:47    2022-00047077", "FlightHours"},
+      {'-', "22-09-13 20:35    2022-00054912", ""},
+  };
+  for (const auto& it : items) dl.items[dl.n_items++] = it;
+  const ui::DailySpot spots[] = {{580, 138, "44.061,-121.311", "26-12-15"},
+                                 {459, 182, "44.056,-121.286", "26-12-15"},
+                                 {53, 26, "44.057,-121.312", "25-02-11"},
+                                 {23, 16, "44.055,-121.285", "26-11-30"},
+                                 {20, 1, "44.076,-121.261", "25-09-29"},
+                                 {18, 2, "44.312,-121.143", "24-11-25"}};
+  for (const auto& sp : spots) dl.spots[dl.n_spots++] = sp;
+  ui::drawDaily(c, st, dl, 0, 0, "synced 12-26");
+  save(c, "11-cyd4-daily");
+  ui::drawDaily(c, st, dl, 1, 0, "synced 12-26");
+  save(c, "12-cyd4-same-spot");
   return 0;
 }

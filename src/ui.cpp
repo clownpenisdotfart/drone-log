@@ -484,4 +484,104 @@ void drawToast(Canvas& c, const char* text) {
   c.drawString(text, x + 10, y + 3);
 }
 
+void drawDaily(Canvas& c, const Status& st, const Daily& d, int page, int scroll, const char* note) {
+  c.fillScreen(kBg);
+  header(c, st, page == 0 ? "CHANGES" : "SAME SPOT", kOrange);
+  const int y0 = kBodyY + 3;
+
+  if (!d.valid) {
+    c.setFont(kBody);
+    c.setTextColor(kText);
+    c.drawString("No daily copy yet", 8, y0 + 8);
+    c.setFont(kSmall);
+    c.setTextColor(kMuted);
+    c.drawString("Tap SYNC to download it. For WiFi,", 8, y0 + 32);
+    c.drawString("put wifi.txt on the SD card:", 8, y0 + 44);
+    c.drawString("line 1 network name, line 2 password", 8, y0 + 56);
+    footer(c, nullptr, 0, note);
+    return;
+  }
+
+  // Summary line: dates and the three counts.
+  char buf[64];
+  c.setFont(kSmall);
+  c.setTextColor(kMuted);
+  if (d.previous[0]) {
+    snprintf(buf, sizeof(buf), "%s vs %s, %lu missions", d.date + 5, d.previous + 5,
+             (unsigned long)d.total);
+  } else {
+    snprintf(buf, sizeof(buf), "%s, %lu missions (first copy)", d.date, (unsigned long)d.total);
+  }
+  c.drawString(buf, 5, y0);
+
+  if (page == 0) {
+    int x = 5;
+    const struct {
+      char sign;
+      uint32_t n;
+      uint32_t col;
+      const char* label;
+    } counts[] = {{'+', d.added, kGreen, "added"}, {'~', d.changed, kOrange, "changed"},
+                  {'-', d.removed, kRed, "removed"}};
+    for (const auto& k : counts) {
+      snprintf(buf, sizeof(buf), "%c%lu %s", k.sign, (unsigned long)k.n, k.label);
+      const int w = c.textWidth(buf) + 8;
+      c.fillRoundRect(x, y0 + 11, w, 12, 3, k.n ? k.col : kPanelHi);
+      c.setTextColor(k.n ? kBg : kMuted);
+      c.drawString(buf, x + 4, y0 + 13);
+      x += w + 4;
+    }
+    int y = y0 + 27;
+    if (d.n_items == 0) {
+      c.setTextColor(kDim);
+      c.drawString(d.previous[0] ? "No changes since the day before." : "Nothing to compare yet.", 5, y);
+    }
+    for (int r = 0, i = scroll; r < kDailyRows && i < d.n_items; r++, i++, y += 10) {
+      const DailyItem& it = d.items[i];
+      const uint32_t col = it.kind == '+' ? kGreen : (it.kind == '-' ? kRed : kOrange);
+      c.setTextColor(col);
+      char k[2] = {it.kind, 0};
+      c.drawString(k, 5, y);
+      c.setTextColor(kText);
+      if (it.kind == '~' && it.fields[0]) {
+        snprintf(buf, sizeof(buf), "%s [%s]", it.what, it.fields);
+        fitText(c, buf, 14, y, kW - 18);
+      } else {
+        fitText(c, it.what, 14, y, kW - 18);
+      }
+    }
+    if (d.more && scroll + kDailyRows >= d.n_items) {
+      snprintf(buf, sizeof(buf), "+%lu more in the full report", (unsigned long)d.more);
+      c.setTextColor(kDim);
+      c.drawString(buf, 14, y0 + 27 + kDailyRows * 10);
+    }
+  } else {
+    int y = y0 + 12;
+    c.setTextColor(kDim);
+    c.drawString("missions  days  newest       place", 5, y);
+    y += 11;
+    if (d.n_spots == 0) {
+      c.setTextColor(kDim);
+      c.drawString("No place has more than one mission.", 5, y);
+    }
+    for (int r = 0, i = scroll; r < kDailyRows && i < d.n_spots; r++, i++, y += 11) {
+      const DailySpot& sp = d.spots[i];
+      snprintf(buf, sizeof(buf), "%u", sp.missions);
+      c.setTextColor(kOrange);
+      c.drawString(buf, 5, y);
+      if (sp.days == 1) {
+        snprintf(buf, sizeof(buf), "same day %s", sp.last);
+      } else {
+        snprintf(buf, sizeof(buf), "%u days %s", sp.days, sp.last);
+      }
+      c.setTextColor(kText);
+      c.drawString(buf, 32, y);
+      c.setTextColor(kMuted);
+      c.drawString(sp.at, kW - 4 - c.textWidth(sp.at), y);
+    }
+  }
+  pageDots(c, page);
+  footer(c, nullptr, 0, note);
+}
+
 }  // namespace ui
