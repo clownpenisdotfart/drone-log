@@ -87,8 +87,12 @@ pio run -e cyd -t upload
 `env:cyd4` turns a 4" Cheap Yellow Display (ESP32-3248S040C, capacitive touch)
 into a handheld like the Cardputer: the same screens drawn at 2x, with touch
 buttons along the bottom and the board's SD slot for the CSV log. Use
-`env:cyd4r` for the resistive-touch board (ESP32-3248S040R). The BOOT button
+`env:cyd4r` for the resistive-touch boards (ESP32-3248S040R, and LCDwiki's
+"4.0inch ESP32-32E" E32R40T, which uses the same pins). The BOOT button
 also works: short press for the next drone, long press for details and back.
+On the resistive build, the first start asks you to tap four corner arrows
+and saves the calibration to `/touchcal.bin` on the SD card; hold BOOT while
+it starts to redo it. MENU restarts into Launcher if you installed with it.
 
 ```
 pio run -e cyd4 -t upload

@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <BLEDevice.h>
 #include <WiFi.h>
+#include <esp_heap_caps.h>
 #include <esp_wifi.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -171,8 +172,13 @@ void onGapEvent(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t* param) {
   parseAdv(r.ble_adv, r.adv_data_len, r.bda, r.rssi);
 }
 
+char g_ble_why[24] = "";
+
 bool startBle() {
-  BLEDevice::init("");  // host only; we never advertise or connect
+  if (!BLEDevice::init("")) {  // host only; we never advertise or connect
+    snprintf(g_ble_why, sizeof(g_ble_why), "init");
+    return false;
+  }
   BLEDevice::setCustomGapHandler(onGapEvent);
   esp_ble_scan_params_t params = {};
   params.scan_type = BLE_SCAN_TYPE_PASSIVE;  // no scan requests: receive only
@@ -182,7 +188,10 @@ bool startBle() {
   params.scan_window = 0x60;    // 100% duty (shared with WiFi via coex)
   params.scan_duplicate = BLE_SCAN_DUPLICATE_DISABLE;  // Remote ID repeats
   esp_err_t rc = esp_ble_gap_set_scan_params(&params);
-  if (rc != ESP_OK) log_e("esp_ble_gap_set_scan_params failed: %d", rc);
+  if (rc != ESP_OK) {
+    log_e("esp_ble_gap_set_scan_params failed: %d", rc);
+    snprintf(g_ble_why, sizeof(g_ble_why), "scan %d", rc);
+  }
   return rc == ESP_OK;
 }
 #endif
@@ -201,12 +210,53 @@ bool startWifi() {
 
 }  // namespace
 
+static bool g_wifi_ok = false;
+static bool g_ble_ok = false;
+
+// Starting the radios draws a burst of current. On a weak supply (some phone
+// chargers, power banks, long cables) the first try can fail, so each half
+// gets a few tries, and whichever half started keeps running.
 bool begin() {
-  g_queue = xQueueCreate(128, sizeof(Frame));
-  bool wifi_ok = startWifi();
-  bool ble_ok = startBle();
-  return wifi_ok && ble_ok;
+  if (!g_queue) g_queue = xQueueCreate(128, sizeof(Frame));
+  for (int attempt = 0; attempt < 4 && !(g_wifi_ok && g_ble_ok); attempt++) {
+    if (attempt) delay(400 * attempt);
+    // Bluetooth first: its stack needs larger blocks of memory than WiFi.
+    if (!g_ble_ok) {
+      g_ble_ok = startBle();
+      if (!g_ble_ok) log_w("Bluetooth scan start failed (try %d)", attempt + 1);
+    }
+    if (!g_wifi_ok) {
+      g_wifi_ok = startWifi();
+      if (!g_wifi_ok) {
+        log_w("WiFi capture start failed (try %d)", attempt + 1);
+        WiFi.mode(WIFI_OFF);
+      }
+    }
+  }
+  return g_wifi_ok && g_ble_ok;
 }
+
+const char* failedPart() {
+  if (!g_wifi_ok && !g_ble_ok) return "WiFi + Bluetooth";
+  if (!g_wifi_ok) return "WiFi";
+  if (!g_ble_ok) return "Bluetooth";
+  return "";
+}
+
+const char* failDetail() {
+  static char buf[48];
+  if (g_wifi_ok && g_ble_ok) return "";
+#if !CONFIG_BT_NIMBLE_ENABLED
+  const char* why = g_ble_ok ? "" : g_ble_why;
+#else
+  const char* why = "";
+#endif
+  snprintf(buf, sizeof(buf), "%s%sfree %uk, block %uk", why, why[0] ? ", " : "",
+           (unsigned)(heap_caps_get_free_size(MALLOC_CAP_8BIT) / 1024),
+           (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) / 1024));
+  return buf;
+}
+
 
 bool receive(Frame& f) { return g_queue && xQueueReceive(g_queue, &f, 0) == pdTRUE; }
 

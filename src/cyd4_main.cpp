@@ -11,6 +11,7 @@
 // include/cyd4_config.h to download, and keeps each day's copy on SD.
 
 #include <Arduino.h>
+#include <SD.h>
 
 #include "daily.h"
 #include "drones.h"
@@ -66,10 +67,19 @@ class Cyd4Display : public lgfx::LGFX_Device {
     }
     {
       auto cfg = touch_.config();
+#ifdef CYD4_RESISTIVE
+      // XPT2046 raw range (12-bit). The exact mapping comes from the
+      // on-screen calibration saved to SD (see touchCalibration()).
+      cfg.x_min = 280;
+      cfg.x_max = 3900;
+      cfg.y_min = 280;
+      cfg.y_max = 3900;
+#else
       cfg.x_min = 0;
       cfg.x_max = 319;
       cfg.y_min = 0;
       cfg.y_max = 479;
+#endif
 #ifdef CYD4_RESISTIVE
       cfg.spi_host = HSPI_HOST;
       cfg.freq = 1000000;
@@ -204,6 +214,15 @@ void actDailySync(uint32_t now) {
   toast(daily::syncNow(now) ? "Daily copy updated" : daily::status(), millis());
   g_scroll = 0;
 }
+// Restarting hands control back to Launcher, which shows its boot screen
+// (tap it to open the menu) before starting the last app again.
+void actMenu(uint32_t now) {
+  toast("Restarting to Launcher...", now);
+  redraw(now);
+  sdlog::flush();
+  delay(600);
+  ESP.restart();
+}
 void actClear(uint32_t now) {
   g_table.clear();
   g_selected = 0;
@@ -211,8 +230,9 @@ void actClear(uint32_t now) {
   toast("List cleared", now);
 }
 
-const Button kListButtons[] = {{"UP", actUp},     {"DOWN", actDown},   {"DETAILS", actOpen},
-                               {"SCAN", actHop}, {"CLEAR", actClear}, {"DAILY", actDaily}};
+const Button kListButtons[] = {{"UP", actUp},       {"DOWN", actDown},   {"DETAILS", actOpen},
+                               {"SCAN", actHop},   {"CLEAR", actClear}, {"DAILY", actDaily},
+                               {"MENU", actMenu}};
 const Button kDailyButtons[] = {{"UP", actDailyUp},     {"DOWN", actDailyDown}, {"PAGE", actDailyPage},
                                 {"SYNC", actDailySync}, {"BACK", actDailyBack}};
 const Button kDetailButtons[] = {{"PREV", actUp}, {"NEXT", actDown}, {"PAGE", actPage},
@@ -251,7 +271,7 @@ void drawChrome() {
 }
 
 void bootScreen(ui::Step sd, ui::Step radio) {
-  ui::drawBoot(g_canvas, sd, radio);
+  ui::drawBoot(g_canvas, sd, radio, rx::failedPart(), rx::failDetail());
   present();
 }
 
@@ -358,6 +378,41 @@ void handleInput(uint32_t now) {
   }
 }
 
+#ifdef CYD4_RESISTIVE
+// Resistive panels differ board to board, so the first start (or any start
+// with BOOT held) asks for a tap on each corner arrow and saves the result
+// to /touchcal.bin on the SD card.
+void touchCalibration() {
+  constexpr const char* kCalFile = "/touchcal.bin";
+  uint16_t cal[8];
+  const bool force = digitalRead(kBootPin) == LOW;
+  if (!force && sdlog::ready() && SD.exists(kCalFile)) {
+    File f = SD.open(kCalFile);
+    if (f && f.read((uint8_t*)cal, sizeof(cal)) == sizeof(cal)) {
+      f.close();
+      g_lcd.setTouchCalibrate(cal);
+      return;
+    }
+    if (f) f.close();
+  }
+  g_lcd.fillScreen(0x0B0F14u);
+  g_lcd.setFont(&fonts::Font2);
+  g_lcd.setTextColor(0xE6EDF3u);
+  g_lcd.drawString("Touch setup: tap the tip of each arrow", 100, 140);
+  g_lcd.setTextColor(0x7D8A99u);
+  g_lcd.drawString("as it appears in the corners.", 140, 160);
+  g_lcd.calibrateTouch(cal, 0xFF7A1Au, 0x0B0F14u, 24);
+  g_lcd.fillScreen(0x0B0F14u);
+  if (sdlog::ready()) {
+    File f = SD.open(kCalFile, FILE_WRITE);
+    if (f) {
+      f.write((const uint8_t*)cal, sizeof(cal));
+      f.close();
+    }
+  }
+}
+#endif
+
 void processFrames(uint32_t now) {
   rx::Frame f;
   for (int i = 0; i < 64 && rx::receive(f); i++) {
@@ -394,17 +449,29 @@ void setup() {
   g_lcd.setRotation(1);
   g_lcd.setBrightness(200);
   g_lcd.fillScreen(0x0B0F14u);
-  g_canvas.setColorDepth(16);
-  g_canvas.createSprite(ui::kW, ui::kH);
+  g_lcd.setFont(&fonts::Font2);
+  g_lcd.setTextColor(0x7D8A99u);
+  g_lcd.drawString("drone log: starting SD card and radio...", 16, 150);
   Serial.println("drone-log cyd4: display ok, starting SD");
 
-  bootScreen(ui::Step::kRunning, ui::Step::kWaiting);
   const ui::Step sd = sdlog::begin() ? ui::Step::kOk : ui::Step::kFailed;
   Serial.printf("drone-log cyd4: SD %s, starting radio\n", sd == ui::Step::kOk ? "ok" : "not found");
-  bootScreen(sd, ui::Step::kRunning);
+#ifdef CYD4_RESISTIVE
+  touchCalibration();
+#endif
+  // The radio stacks start before the 65 KB screen buffer is allocated, so
+  // they get first pick of the ESP32's memory.
+  // Dim the backlight while the radios start: the 4" panel's LEDs plus the
+  // radio calibration burst can sag a weak charger enough to fail BLE.
+  g_lcd.setBrightness(30);
+  delay(300);
   g_radio_ok = rx::begin();
-  Serial.printf("drone-log cyd4: radio %s\n", g_radio_ok ? "ok" : "FAILED");
+  g_lcd.setBrightness(200);
+  g_canvas.setColorDepth(16);
+  g_canvas.createSprite(ui::kW, ui::kH);
+  Serial.printf("drone-log cyd4: radio %s %s %s\n", g_radio_ok ? "ok" : "FAILED:", rx::failedPart(), rx::failDetail());
   bootScreen(sd, g_radio_ok ? ui::Step::kOk : ui::Step::kFailed);
+  if (!g_radio_ok) delay(6000);  // leave time to read what failed
   daily::begin();
   delay(900);
   g_last_sd_try = millis();

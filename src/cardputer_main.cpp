@@ -46,7 +46,7 @@ void toast(const char* text, uint32_t now) {
 }
 
 void bootScreen(ui::Step sd, ui::Step radio) {
-  ui::drawBoot(g_canvas, sd, radio);
+  ui::drawBoot(g_canvas, sd, radio, rx::failedPart(), rx::failDetail());
   g_canvas.pushSprite(0, 0);
 }
 
@@ -168,8 +168,9 @@ void setup() {
 
   bootScreen(sd, ui::Step::kRunning);
   g_radio_ok = rx::begin();
-  Serial.printf("drone-log: radio %s\n", g_radio_ok ? "ok" : "FAILED");
+  Serial.printf("drone-log: radio %s %s\n", g_radio_ok ? "ok" : "FAILED:", rx::failedPart());
   bootScreen(sd, g_radio_ok ? ui::Step::kOk : ui::Step::kFailed);
+  if (!g_radio_ok) delay(3000);  // leave time to read what failed
   delay(900);  // long enough to read the checklist
   g_last_sd_try = millis();
   redraw(millis());
