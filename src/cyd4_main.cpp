@@ -403,7 +403,12 @@ void setup() {
   Serial.printf("drone-log cyd4: SD %s, starting radio\n", sd == ui::Step::kOk ? "ok" : "not found");
   // The radio stacks start before the 65 KB screen buffer is allocated, so
   // they get first pick of the ESP32's memory.
+  // Dim the backlight while the radios start: the 4" panel's LEDs plus the
+  // radio calibration burst can sag a weak charger enough to fail BLE.
+  g_lcd.setBrightness(30);
+  delay(300);
   g_radio_ok = rx::begin();
+  g_lcd.setBrightness(200);
   g_canvas.setColorDepth(16);
   g_canvas.createSprite(ui::kW, ui::kH);
   Serial.printf("drone-log cyd4: radio %s %s %s\n", g_radio_ok ? "ok" : "FAILED:", rx::failedPart(), rx::failDetail());
