@@ -6,7 +6,9 @@
 // that file over WiFi, keeps each day's copy on SD as /daily/YYYY-MM-DD.json
 // (an existing file is never overwritten), and parses it for the screen.
 //
-// To download, Remote ID WiFi capture pauses for a few seconds while the CYD
+// The WiFi network comes from /wifi.txt on the SD card (line 1: network name,
+// line 2: password), or else from include/cyd4_config.h. It only downloads;
+// nothing is uploaded. To download, Remote ID WiFi capture pauses for a few seconds while the CYD
 // joins the configured network; Bluetooth keeps listening.
 #pragma once
 

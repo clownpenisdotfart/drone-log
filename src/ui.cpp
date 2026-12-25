@@ -495,8 +495,9 @@ void drawDaily(Canvas& c, const Status& st, const Daily& d, int page, int scroll
     c.drawString("No daily copy yet", 8, y0 + 8);
     c.setFont(kSmall);
     c.setTextColor(kMuted);
-    c.drawString("Tap SYNC to download it, or set", 8, y0 + 32);
-    c.drawString("WiFi in include/cyd4_config.h", 8, y0 + 44);
+    c.drawString("Tap SYNC to download it. For WiFi,", 8, y0 + 32);
+    c.drawString("put wifi.txt on the SD card:", 8, y0 + 44);
+    c.drawString("line 1 network name, line 2 password", 8, y0 + 56);
     footer(c, nullptr, 0, note);
     return;
   }

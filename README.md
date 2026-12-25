@@ -108,9 +108,12 @@ otherwise it checks every 6 hours. Each day's summary is kept on SD as
 `/daily/YYYY-MM-DD.json` and never overwritten, and the newest one is shown
 after a restart even without WiFi.
 
-To let it download, copy `include/cyd4_config.example.h` to
-`include/cyd4_config.h` and fill in the WiFi network. While it downloads
-(a few seconds), Remote ID WiFi capture pauses; Bluetooth keeps listening.
+To let it download, put a file named `wifi.txt` in the SD card's top folder
+with the WiFi network name on the first line and the password on the second.
+(If you build the firmware yourself you can use `include/cyd4_config.h`
+instead.) It only downloads the summary; nothing is uploaded. While it
+downloads (a few seconds), Remote ID WiFi capture pauses; Bluetooth keeps
+listening.
 
 The daily copy itself is made by `.github/workflows/daily-snapshot.yml`,
 which runs `tools/snapshot/daily_snapshot.py` on GitHub once a day (14:23 UTC,
